@@ -78,6 +78,13 @@ If the ``~/.config/dtool/dtool.json`` file does not exist one may need to
 create it.
 
 
+In ``dtool readme interactive``, prompts include the field path, for example
+``owners[0].name``. Enter a YAML list such as ``[one, two]`` to replace a list
+of values. Lists of mappings are edited field by field. Press Enter to keep
+the current value, including a YAML null. Typing a value for a null field
+sets it to the entered text.
+
+
 Configuring the user's full name and email for the descriptive metadata
 -----------------------------------------------------------------------
 

@@ -13,6 +13,7 @@ import dtoolcore.storagebroker
 import dtoolcore.utils
 
 from ruamel.yaml import YAML
+from ruamel.yaml.error import YAMLError
 from ruamel.yaml.comments import CommentedMap
 from ruamel.yaml.parser import ParserError
 from ruamel.yaml.constructor import DuplicateKeyError
@@ -69,20 +70,33 @@ def _get_readme_template(fpath=None):
     return readme_template
 
 
-def _prompt_for_values(d):
-    """Update the descriptive metadata interactively.
+def _parse_list(value):
+    if isinstance(value, list):
+        return value  # Enter keeps the template default.
+    try:
+        parsed = YAML(typ="safe").load(value)
+    except YAMLError:
+        parsed = None
+    if not isinstance(parsed, list):
+        raise click.BadParameter("Expected a YAML list, e.g. [one, two]")
+    return parsed
 
-    Uses values entered by the user. Note that the function keeps recursing
-    whenever a value is another ``CommentedMap`` or a ``list``. The
-    function works as passing dictionaries and lists into a function edits
-    the values in place.
-    """
+
+def _prompt_for_values(d, prefix=""):
+    """Prompt in place, showing the path to each field in the template."""
     for key, value in d.items():
+        label = "{}.{}".format(prefix, key) if prefix else str(key)
         if isinstance(value, CommentedMap):
-            _prompt_for_values(value)
+            _prompt_for_values(value, label)
         elif isinstance(value, list):
-            for item in value:
-                _prompt_for_values(item)
+            if value and all(isinstance(v, CommentedMap) for v in value):
+                for index, item in enumerate(value):
+                    _prompt_for_values(item, "{}[{}]".format(label, index))
+            else:
+                d[key] = click.prompt(label, default=value,
+                                      value_proc=_parse_list)
+        elif value is None:
+            d[key] = click.prompt(label, default="", show_default=False) or None
         elif isinstance(value, datetime.date):
             def parse_date(value):
                 # click also passes the default, which already is a date,
@@ -94,14 +108,14 @@ def _prompt_for_values(d):
                 except ValueError as e:
                     raise click.BadParameter(
                         "Could not parse date, {}".format(e), param=value)
-            d[key] = click.prompt(key, default=value, value_proc=parse_date)
+            d[key] = click.prompt(label, default=value, value_proc=parse_date)
         else:
             typ = type(value)
 
             if isinstance(value, ScalarFloat):  # Deal with ruamel.yaml floats.
                 typ = float
 
-            new_value = click.prompt(key, type=typ, default=value)
+            new_value = click.prompt(label, type=typ, default=value)
             d[key] = new_value
     return d
 

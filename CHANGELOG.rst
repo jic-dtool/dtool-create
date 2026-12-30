@@ -15,6 +15,8 @@ Added
 Changed
 ^^^^^^^
 
+- Show full field paths and support nulls and lists in interactive readmes.
+
 
 Deprecated
 ^^^^^^^^^^

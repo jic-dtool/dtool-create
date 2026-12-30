@@ -198,3 +198,39 @@ def test_interactive_keeps_default_date(proto_uri, tmp_path, monkeypatch):
 
     run(interactive, proto_uri, input="\n")
     assert readme_of(proto_uri) == "---\nmeasured: 2024-01-01\n"
+
+
+def test_interactive_nested_lists_and_nulls(proto_uri, tmp_path, monkeypatch):
+    from ruamel.yaml import YAML
+    from dtool_create.dataset import interactive
+
+    template = tmp_path / "template.yml"
+    template.write_text(
+        "owners:\n  - name: Alice\n  - name: Bob\n"
+        "project:\n  name: null\n  tags: [old]\n"
+        "notes: null\nvalues: []\n")
+    monkeypatch.setenv("DTOOL_README_TEMPLATE_FPATH", str(template))
+    answers = ["", "Ben", "Test", "[a, b]", "", "[1, 2]"]
+    output = run(interactive, proto_uri, input="\n".join(answers) + "\n")
+    assert "owners[0].name" in output
+    assert "owners[1].name" in output
+    assert "project.name" in output
+    assert YAML(typ="safe").load(readme_of(proto_uri)) == {
+        "owners": [{"name": "Alice"}, {"name": "Ben"}],
+        "project": {"name": "Test", "tags": ["a", "b"]},
+        "notes": None,
+        "values": [1, 2],
+    }
+
+
+def test_interactive_retries_invalid_lists(proto_uri, tmp_path, monkeypatch):
+    from ruamel.yaml import YAML
+    from dtool_create.dataset import interactive
+
+    template = tmp_path / "template.yml"
+    template.write_text("items: [one, two]\n")
+    monkeypatch.setenv("DTOOL_README_TEMPLATE_FPATH", str(template))
+    output = run(interactive, proto_uri, input="[bad\nnot-a-list\n\n")
+    assert output.count("Expected a YAML list") == 2
+    assert YAML(typ="safe").load(readme_of(proto_uri))["items"] == [
+        "one", "two"]
